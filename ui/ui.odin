@@ -3,21 +3,6 @@ package ui
 import rl "vendor:raylib"
 import "core:strings"
 
-BUTTON_VERTICAL_PADDING :: 8
-BUTTON_HORIZONTAL_PADDING :: 12
-ADJACENT_BUTTON_GAP :: 24
-SCREEN_ALIGNMENT_PADDING :: 32
-
-Text_Alignment :: enum {
-    LEFT, CENTRE, RIGHT
-}
-
-Screen_Alignment :: enum {
-    TOP_LEFT, TOP_CENTRE, TOP_RIGHT,
-    MIDDLE_LEFT, MIDDLE_CENTRE, MIDDLE_RIGHT,
-    BOTTOM_LEFT, BOTTOM_CENTRE, BOTTOM_RIGHT,
-}
-
 Button :: struct {
     bounds: rl.Rectangle,
     background_color: rl.Color,
@@ -99,9 +84,32 @@ delete_buttons :: proc() {
     delete(buttons)
 }
 
-default_text_rectangle_padding: int = 12
-draw_text_rectangle :: proc(pos_x, pos_y: int, background_color, text_color: rl.Color, text: string, font_size: int) {
-    text_width: int = int(rl.MeasureText(strings.clone_to_cstring(text, context.temp_allocator), i32(font_size)))
-    rl.DrawRectangle(i32(pos_x), i32(pos_y), i32(text_width) + i32(2*default_text_rectangle_padding), i32(font_size) + i32(2*default_text_rectangle_padding), background_color)
-    rl.DrawText(strings.clone_to_cstring(text), i32(pos_x) + i32(default_text_rectangle_padding), i32(pos_y) + i32(default_text_rectangle_padding), i32(font_size), text_color)
+default_text_rectangle_padding_x: i32 = 24
+default_text_rectangle_padding_y: i32 = 20
+// The rectangle will be drawn at: (pos_x - half the rectangle's width, pos_y - half the rectangle's height)
+// TODO: Use Text_Alignment enum in param
+// TODO: Add Function that uses Screen_Alignment enum instead of pos_x, pos_y -> Figure out position inside this file
+draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl.Color, text: string, font_size: i32, has_border, justify_center: bool) {
+    offset_x, offset_y: i32 = 0, 0
+
+    text_width: i32 = rl.MeasureText(strings.clone_to_cstring(text, context.temp_allocator), font_size)
+    line_count: i32 = i32(strings.count(text, "\n")) + 1 // TODO: Prever za platform specifi newline ( a je \n al \n\r)
+
+    rectangle_width := text_width + 2*default_text_rectangle_padding_x
+    rectangle_height := line_count * font_size + 2*default_text_rectangle_padding_y
+    if justify_center {
+        offset_x = rectangle_width / 2
+        offset_y = rectangle_height / 2
+    }
+    rectangle_x := pos_x - offset_x
+    rectangle_y := pos_y - offset_y
+    bg_rectangle := rl.Rectangle {
+        f32(rectangle_x), f32(rectangle_y), f32(rectangle_width), f32(rectangle_height)
+    }
+
+    rl.DrawRectangleRec(bg_rectangle, background_color)
+    if has_border {
+        rl.DrawRectangleLinesEx(bg_rectangle, 3.0, rl.BLACK)
+    }
+    rl.DrawText(strings.clone_to_cstring(text), rectangle_x + default_text_rectangle_padding_x, rectangle_y + default_text_rectangle_padding_y, font_size, text_color)
 }
