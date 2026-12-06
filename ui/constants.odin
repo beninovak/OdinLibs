@@ -12,6 +12,9 @@ ADJACENT_BUTTON_GAP :: 24
 @(private)
 SCREEN_ALIGNMENT_PADDING :: 32
 
+@(private)
+BUTTON_ACTIVATION_OFFSET :: 4
+
 Text_Alignment :: enum {
     LEFT, CENTRE, RIGHT
 }

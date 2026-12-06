@@ -8,11 +8,14 @@ Button :: struct {
     background_color: rl.Color,
     text: string,
     text_color: rl.Color,
-    font_size: int,
-    do_draw: bool,
+    font_size: i32,
+    draw: bool,
+    has_border: bool,
     alignment: Screen_Alignment,
+    has_activated: bool,
     on_click: proc(),
     // TODO: Add hover color
+    // TODO: Add text hover color?
     // TODO: Add text alignment
 }
 
@@ -21,22 +24,42 @@ buttons : [dynamic]^Button
 
 create_button_with_text :: proc (
     background_color, text_color: rl.Color,
-    text: string, font_size: int,
-    is_visible: bool,
+    text: string, font_size: i32,
+    draw, has_border: bool,
     alignment: Screen_Alignment,
     callback: proc()
 ) -> ^Button {
-    text_width: int = int(rl.MeasureText(strings.clone_to_cstring(text, context.temp_allocator), i32(font_size)))
+    text_width: f32 = f32(rl.MeasureText(strings.clone_to_cstring(text, context.temp_allocator), font_size))
 
-    window_width := rl.GetScreenWidth()
-    window_height := rl.GetScreenHeight()
+    window_width := f32(rl.GetScreenWidth())
+    window_height := f32(rl.GetScreenHeight())
+
+    pos_x, pos_y: f32;
+
+    switch alignment {
+        case .TOP_LEFT, .MIDDLE_LEFT, .BOTTOM_LEFT:
+            pos_x = SCREEN_ALIGNMENT_PADDING
+        case .TOP_CENTRE, .MIDDLE_CENTRE, .BOTTOM_CENTRE:
+            pos_x = (window_width / 2) - (text_width / 2) - BUTTON_HORIZONTAL_PADDING
+        case .TOP_RIGHT, .MIDDLE_RIGHT, .BOTTOM_RIGHT:
+            pos_x = window_width - SCREEN_ALIGNMENT_PADDING - text_width - 2*BUTTON_HORIZONTAL_PADDING
+    }
+
+    switch alignment {
+        case .TOP_LEFT, .TOP_CENTRE, .TOP_RIGHT:
+            pos_y = SCREEN_ALIGNMENT_PADDING
+        case .MIDDLE_LEFT, .MIDDLE_CENTRE, .MIDDLE_RIGHT:
+            pos_y = (window_height / 2) - (f32(font_size) / 2) - BUTTON_VERTICAL_PADDING
+        case .BOTTOM_LEFT, .BOTTOM_CENTRE, .BOTTOM_RIGHT:
+            pos_y = window_height - SCREEN_ALIGNMENT_PADDING - f32(font_size) - 2*BUTTON_VERTICAL_PADDING
+    }
 
     new_button := new(Button)
     new_button^ = Button {
         bounds = rl.Rectangle {
+            pos_x,
+            pos_y,
             // TODO - Add 9 default positions and change the coords accordingly
-            f32(window_width) - SCREEN_ALIGNMENT_PADDING - f32(text_width) - 2*BUTTON_HORIZONTAL_PADDING,
-            f32(window_height) - SCREEN_ALIGNMENT_PADDING - f32(font_size) - 2*BUTTON_VERTICAL_PADDING,
             f32(text_width) + 2*BUTTON_HORIZONTAL_PADDING,
             f32(font_size) + 2*BUTTON_VERTICAL_PADDING
         },
@@ -44,7 +67,9 @@ create_button_with_text :: proc (
         text = text,
         text_color = text_color,
         font_size = font_size,
-        do_draw = is_visible,
+        draw = draw,
+        has_border = has_border,
+        has_activated = false,
         on_click = callback,
     }
 
@@ -52,24 +77,53 @@ create_button_with_text :: proc (
     return new_button
 }
 
-check_for_button_clicks :: proc () {
+check_for_button_clicks :: proc () { // TODO: Rename na check_button_actions?? alneki? Ker zj gledat tut hover, eventually tut clicked ampak not released type shi
     mouse_position := rl.GetMousePosition()
+    any_button_hovered := false
     for btn in buttons {
-        if btn.do_draw && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(mouse_position, btn.bounds) {
-            btn.on_click()
-            return
+        if rl.CheckCollisionPointRec(mouse_position, btn.bounds) {
+            if !btn.draw {
+                continue
+            }
+
+            any_button_hovered = true
+            rl.SetMouseCursor(.POINTING_HAND)
+
+            if rl.IsMouseButtonPressed(.LEFT) && !btn.has_activated {
+                btn.bounds.y += BUTTON_ACTIVATION_OFFSET
+                btn.has_activated = true
+            }
+
+            if rl.IsMouseButtonReleased(.LEFT) {
+                if btn.has_activated {
+                    btn.bounds.y -= BUTTON_ACTIVATION_OFFSET
+                    btn.has_activated = false
+                }
+                btn.on_click()
+                return // Return to prevent clicking on overlapping (hidden) buttons. Only one click happens
+            }
+        } else if btn.has_activated {
+            btn.bounds.y -= BUTTON_ACTIVATION_OFFSET
+            btn.has_activated = false
         }
+    }
+
+    if !any_button_hovered {
+        rl.SetMouseCursor(.DEFAULT)
     }
 }
 
 draw_buttons :: proc() {
     for btn in buttons {
-        if !btn.do_draw {
+        if !btn.draw {
             continue
         }
         // TODO: If multiple buttons have the same placement, align button n to the edge of button n-1 + ADJACENT_BUTTON_GAP
         // Default padding: l12, t8, r12, b8
         rl.DrawRectangleRec(btn.bounds, btn.background_color)
+        if btn.has_border {
+            rl.DrawRectangleLinesEx(btn.bounds, 3.0, rl.BLACK)
+        }
         rl.DrawText(
             strings.clone_to_cstring(btn.text),
             i32(btn.bounds.x) + BUTTON_HORIZONTAL_PADDING,
@@ -86,6 +140,7 @@ delete_buttons :: proc() {
 
 default_text_rectangle_padding_x: i32 = 24
 default_text_rectangle_padding_y: i32 = 20
+
 // The rectangle will be drawn at: (pos_x - half the rectangle's width, pos_y - half the rectangle's height)
 // TODO: Use Text_Alignment enum in param
 // TODO: Add Function that uses Screen_Alignment enum instead of pos_x, pos_y -> Figure out position inside this file
