@@ -15,6 +15,7 @@ SCREEN_ALIGNMENT_PADDING :: 32
 @(private)
 BUTTON_ACTIVATION_OFFSET :: 4
 
+// TODO: Decide on ALL CAPS or Capitalized enum values
 Text_Alignment :: enum {
     LEFT, CENTRE, RIGHT
 }

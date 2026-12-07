@@ -16,7 +16,6 @@ Button :: struct {
     on_click: proc(),
     // TODO: Add hover color
     // TODO: Add text hover color?
-    // TODO: Add text alignment
 }
 
 @(private)
@@ -167,4 +166,29 @@ draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl
         rl.DrawRectangleLinesEx(bg_rectangle, 3.0, rl.BLACK)
     }
     rl.DrawText(strings.clone_to_cstring(text), rectangle_x + default_text_rectangle_padding_x, rectangle_y + default_text_rectangle_padding_y, font_size, text_color)
+}
+
+// TODO - Message, Warning, Error popups
+// Also use some default error font
+// TODO: Make Popup_Type and Popup_Actions enums @(private="file")
+Popup_Type :: enum {
+    Message,
+    Warning,
+    Error,
+    Success, // Green bg alneki? idk
+}
+
+Popup_Actions :: enum {
+    Ok,
+    Retry,
+    Cancel,
+    Ok_Retry,
+    Ok_Cancel,
+    Cancel_Retry,
+    Ok_Cancel_Retry,
+}
+
+// TODO: Ta funkcija bo vrjetn overloaded za specific cases
+display_message :: proc (message: string, type: Popup_Type, actions: Popup_Actions) {
+
 }
