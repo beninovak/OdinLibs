@@ -18,7 +18,7 @@ Button :: struct {
     // TODO: Add text hover color?
 }
 
-@(private)
+@(private="file")
 buttons : [dynamic]^Button
 
 create_button_with_text :: proc (
@@ -76,11 +76,23 @@ create_button_with_text :: proc (
     return new_button
 }
 
-check_for_button_clicks :: proc () { // TODO: Rename na check_button_actions?? alneki? Ker zj gledat tut hover, eventually tut clicked ampak not released type shi
-    mouse_position := rl.GetMousePosition()
+delete_button :: proc(button: ^Button) {
+    for btn, index in buttons {
+        if btn == button {
+            ordered_remove(&buttons, index)
+            free(button)
+        }
+    }
+}
+
+delete_buttons :: proc() {
+    delete(buttons)
+}
+
+check_button_actions :: proc () {
     any_button_hovered := false
     for btn in buttons {
-        if rl.CheckCollisionPointRec(mouse_position, btn.bounds) {
+        if rl.CheckCollisionPointRec(rl.GetMousePosition(), btn.bounds) {
             if !btn.draw {
                 continue
             }
@@ -118,6 +130,8 @@ draw_buttons :: proc() {
             continue
         }
         // TODO: If multiple buttons have the same placement, align button n to the edge of button n-1 + ADJACENT_BUTTON_GAP
+        // Če ma .TOP alpa .BOTTOM grejo gumbi left to right, če pa .MIDDLE pa top to bottom maybe? Ehh idk
+
         // Default padding: l12, t8, r12, b8
         rl.DrawRectangleRec(btn.bounds, btn.background_color)
         if btn.has_border {
@@ -133,25 +147,22 @@ draw_buttons :: proc() {
     }
 }
 
-delete_buttons :: proc() {
-    delete(buttons)
-}
-
 default_text_rectangle_padding_x: i32 = 24
 default_text_rectangle_padding_y: i32 = 20
 
-// The rectangle will be drawn at: (pos_x - half the rectangle's width, pos_y - half the rectangle's height)
 // TODO: Use Text_Alignment enum in param
 // TODO: Add Function that uses Screen_Alignment enum instead of pos_x, pos_y -> Figure out position inside this file
+// TODO: Add option to make a rectangle slightly transparent when hovered, so things behind it can be clicked
 draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl.Color, text: string, font_size: i32, has_border, justify_center: bool) {
     offset_x, offset_y: i32 = 0, 0
 
     text_width: i32 = rl.MeasureText(strings.clone_to_cstring(text, context.temp_allocator), font_size)
-    line_count: i32 = i32(strings.count(text, "\n")) + 1 // TODO: Prever za platform specifi newline ( a je \n al \n\r)
+    line_count: i32 = i32(strings.count(text, "\n")) + 1
 
     rectangle_width := text_width + 2*default_text_rectangle_padding_x
     rectangle_height := line_count * font_size + 2*default_text_rectangle_padding_y
     if justify_center {
+        // The rectangle will be drawn at: (pos_x - half the rectangle's width, pos_y - half the rectangle's height)
         offset_x = rectangle_width / 2
         offset_y = rectangle_height / 2
     }
@@ -168,17 +179,18 @@ draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl
     rl.DrawText(strings.clone_to_cstring(text), rectangle_x + default_text_rectangle_padding_x, rectangle_y + default_text_rectangle_padding_y, font_size, text_color)
 }
 
-// TODO - Message, Warning, Error popups
 // Also use some default error font
 // TODO: Make Popup_Type and Popup_Actions enums @(private="file")
+@(private)
 Popup_Type :: enum {
     Message,
     Warning,
     Error,
-    Success, // Green bg alneki? idk
+    Success,
 }
 
 Popup_Actions :: enum {
+    None,
     Ok,
     Retry,
     Cancel,
@@ -188,7 +200,90 @@ Popup_Actions :: enum {
     Ok_Cancel_Retry,
 }
 
-// TODO: Ta funkcija bo vrjetn overloaded za specific cases
-display_message :: proc (message: string, type: Popup_Type, actions: Popup_Actions) {
+@(private="file")
+Popup :: struct {
+    bounds: rl.Rectangle,
+    message: string,
+    type: Popup_Type,
+    actions: Popup_Actions,
+    close_on_outside_click: bool,
+}
 
+@(private="file")
+active_popup: Maybe(Popup)
+ok_button, retry_button, cancel_button: ^Button
+
+popup_padding := 32
+popup_font_size: i32 = 32
+// TODO: Ta funkcija bo vrjetn overloaded za specific cases
+// TODO: Add option/logic for popups to disappear after x amount of time, or after being clicked etc.
+// TODO: Add dark background when opening popup. Blink background if you close_on_outside_click is false and you try to click outside.
+display_message :: proc (message: string, type: Popup_Type, actions: Popup_Actions, close_on_outside_click: bool) {
+    background_color, text_color: rl.Color;
+    switch type {
+        case .Message:
+            background_color = rl.GRAY
+            text_color = rl.BLACK
+        case .Warning:
+            background_color = rl.GOLD
+            text_color = rl.BLACK
+        case .Error:
+            background_color = rl.RED
+            text_color = rl.RAYWHITE
+        case .Success:
+            background_color = rl.LIME
+            text_color = rl.RAYWHITE
+    }
+
+    if actions == .None {
+        close_on_outside_click := true
+    }
+
+    line_count: i32 = i32(strings.count(message, "\n")) + 1
+    width := rl.MeasureText(strings.clone_to_cstring(message), popup_font_size) + 2 * popup_padding
+    height := line_count * popup_font_size + 2 * popup_padding
+
+    popup_bounds := rl.Rectangle {
+        x = (rl.GetScreenWidth() / 2) - (width / 2),
+        y = (rl.GetScreenHeight() / 2) - (height / 2),
+        width = width,
+        height = height,
+    }
+
+    active_popup = Popup {
+        bounds = popup_bounds,
+        message = message,
+        type = type,
+        actions = actions,
+        close_on_outside_click = close_on_outside_click,
+    }
+}
+
+draw_popup :: proc() {
+    if active_popup == nil {
+        return
+    }
+
+
+}
+
+check_popup_outside_click :: proc() {
+    if active_popup != nil && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(), active_popup^) {
+
+    }
+}
+
+delete_popup :: proc() {
+    active_popup = nil
+    // TODO - fukn vn popup buttons vn iz buttons
+
+    if ok_button != nil {
+        delete_button(ok_button)
+    }
+    if retry_button != nil {
+        delete_button(retry_button)
+    }
+    if cancel_button != nil {
+        delete_button(cancel_button)
+    }
 }
