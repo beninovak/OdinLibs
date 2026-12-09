@@ -153,11 +153,11 @@ default_text_rectangle_padding_y: i32 = 20
 // TODO: Use Text_Alignment enum in param
 // TODO: Add Function that uses Screen_Alignment enum instead of pos_x, pos_y -> Figure out position inside this file
 // TODO: Add option to make a rectangle slightly transparent when hovered, so things behind it can be clicked
-draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl.Color, text: string, font_size: i32, has_border, justify_center: bool) {
+draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl.Color, text: cstring, font_size: i32, has_border, justify_center: bool) {
     offset_x, offset_y: i32 = 0, 0
 
-    text_width: i32 = rl.MeasureText(strings.clone_to_cstring(text, context.temp_allocator), font_size)
-    line_count: i32 = i32(strings.count(text, "\n")) + 1
+    text_width: i32 = rl.MeasureText(text, font_size)
+    line_count: i32 = i32(strings.count(string(text), "\n")) + 1
 
     rectangle_width := text_width + 2*default_text_rectangle_padding_x
     rectangle_height := line_count * font_size + 2*default_text_rectangle_padding_y
@@ -176,7 +176,7 @@ draw_text_background :: proc(pos_x, pos_y: i32, background_color, text_color: rl
     if has_border {
         rl.DrawRectangleLinesEx(bg_rectangle, 3.0, rl.BLACK)
     }
-    rl.DrawText(strings.clone_to_cstring(text), rectangle_x + default_text_rectangle_padding_x, rectangle_y + default_text_rectangle_padding_y, font_size, text_color)
+    rl.DrawText(text, rectangle_x + default_text_rectangle_padding_x, rectangle_y + default_text_rectangle_padding_y, font_size, text_color)
 }
 
 // Also use some default error font
@@ -213,12 +213,23 @@ Popup :: struct {
 active_popup: Maybe(Popup)
 ok_button, retry_button, cancel_button: ^Button
 
-popup_padding := 32
+window_width := rl.GetScreenWidth()
+window_height := rl.GetScreenHeight()
+popup_padding: i32 = 32
 popup_font_size: i32 = 32
+@(private="file")
+popup_max_width: i32 = window_width - 2*SCREEN_ALIGNMENT_PADDING;
+@(private="file")
+popup_max_height: i32 = window_height - 2*SCREEN_ALIGNMENT_PADDING;
+@(private="file")
+popup_text_max_width: i32 = popup_max_width - 2*popup_padding
+@(private="file")
+popup_text_length: i32
 // TODO: Ta funkcija bo vrjetn overloaded za specific cases
 // TODO: Add option/logic for popups to disappear after x amount of time, or after being clicked etc.
 // TODO: Add dark background when opening popup. Blink background if you close_on_outside_click is false and you try to click outside.
-display_message :: proc (message: string, type: Popup_Type, actions: Popup_Actions, close_on_outside_click: bool) {
+// TODO: Add default time after which a popup disappears (Only if type is .None)
+create_popup :: proc (message: string, type: Popup_Type, actions: Popup_Actions, close_on_outside_click: bool) {
     background_color, text_color: rl.Color;
     switch type {
         case .Message:
@@ -235,19 +246,15 @@ display_message :: proc (message: string, type: Popup_Type, actions: Popup_Actio
             text_color = rl.RAYWHITE
     }
 
-    if actions == .None {
-        close_on_outside_click := true
-    }
-
     line_count: i32 = i32(strings.count(message, "\n")) + 1
-    width := rl.MeasureText(strings.clone_to_cstring(message), popup_font_size) + 2 * popup_padding
-    height := line_count * popup_font_size + 2 * popup_padding
+    width: i32 = rl.MeasureText(strings.clone_to_cstring(message), popup_font_size) + 2 * popup_padding
+    height: i32 = line_count * popup_font_size + 2 * popup_padding
 
     popup_bounds := rl.Rectangle {
-        x = (rl.GetScreenWidth() / 2) - (width / 2),
-        y = (rl.GetScreenHeight() / 2) - (height / 2),
-        width = width,
-        height = height,
+        x = f32((rl.GetScreenWidth() / 2) - (width / 2)),
+        y = f32((rl.GetScreenHeight() / 2) - (height / 2)),
+        width = f32(width),
+        height = f32(height),
     }
 
     active_popup = Popup {
@@ -255,8 +262,23 @@ display_message :: proc (message: string, type: Popup_Type, actions: Popup_Actio
         message = message,
         type = type,
         actions = actions,
-        close_on_outside_click = close_on_outside_click,
+        close_on_outside_click = actions == .None ? true : close_on_outside_click,
     }
+
+    // Calculate number of text lines to draw
+    popup_text_length = rl.MeasureText(strings.clone_to_cstring(message), popup_font_size)
+    number_of_lines := 1
+    lines: [dynamic]string
+    defer delete(lines)
+    for popup_text_length > popup_text_max_width {
+        popup_text_length /= 2 // TODO: Kva pa vem čej / 2 the move...
+        number_of_lines += 1
+    }
+}
+
+// TODO - Popup with text box - will need callback param
+create_dialog_popup :: proc() {
+
 }
 
 draw_popup :: proc() {
@@ -264,12 +286,13 @@ draw_popup :: proc() {
         return
     }
 
-
+    // TODO: Kva če je text height večji od popup_max_height? Scrollable text? Idk
+    rl.DrawRectangle(window_width / 2, window_height / 2,)
 }
 
 check_popup_outside_click :: proc() {
-    if active_popup != nil && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(), active_popup^) {
-
+    if active_popup != nil && rl.IsMouseButtonReleased(.LEFT) && !rl.CheckCollisionPointRec(rl.GetMousePosition(), active_popup.?.bounds) && active_popup.?.close_on_outside_click {
+        active_popup = nil
     }
 }
 
